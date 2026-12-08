@@ -1,0 +1,313 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#1f1f1f">
+  <title>OSimu — Operating Systems Lab</title>
+  <script>
+    try {
+      const savedTheme = localStorage.getItem("osimu-theme");
+      document.documentElement.dataset.theme = savedTheme === "light" ? "light" : "dark";
+    } catch (error) {
+      document.documentElement.dataset.theme = "dark";
+      console.warn("OSimu could not restore the saved theme preference.", error);
+    }
+  </script>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+  <header class="topbar">
+    <button class="brand" data-module="home" aria-label="OSimu home">
+      <span class="brand-mark">OSi</span><span>O<span class="brand-accent">Simu</span></span>
+    </button>
+    <nav aria-label="Main navigation">
+      <button class="nav-link active" data-module="home">Home</button>
+      <button class="nav-link" data-module="cpu">CPU Scheduling</button>
+      <button class="nav-link" data-module="memory">Memory</button>
+      <button class="nav-link" data-module="bankers">Deadlock</button>
+      <button class="nav-link" data-module="glossary">Glossary</button>
+      <button class="nav-link" data-module="about">About</button>
+      <button id="theme-toggle" class="theme-toggle" type="button" role="switch" aria-checked="false" aria-label="Dark mode">
+        <span class="theme-track" aria-hidden="true"><span class="theme-thumb"></span></span>
+        <span id="theme-label">Light mode</span>
+      </button>
+    </nav>
+  </header>
+
+  <main>
+    <section id="home" class="module active">
+      <div class="hero">
+        <div>
+          <p class="eyebrow">INTERACTIVE OPERATING SYSTEMS LAB</p>
+          <h1>See the algorithm decide.</h1>
+          <p class="hero-copy">Run deterministic simulations, replay every state change, and learn why each scheduling or memory decision is made.</p>
+        </div>
+        <div class="hero-grid" aria-hidden="true">
+          <div class="grid-cell on"></div><div class="grid-cell"></div><div class="grid-cell on"></div><div class="grid-cell"></div>
+          <div class="grid-cell"></div><div class="grid-cell on"></div><div class="grid-cell"></div><div class="grid-cell on"></div>
+        </div>
+      </div>
+      <div class="card-grid">
+        <button class="module-card" data-module="cpu">
+          <span class="card-number">01</span><span class="card-icon">CPU</span>
+          <h2>CPU Scheduling</h2>
+          <p>FCFS, non-preemptive SJF, and Round Robin.</p><span class="card-link">Open lab →</span>
+        </button>
+        <button class="module-card" data-module="memory">
+          <span class="card-number">02</span><span class="card-icon">MEM</span>
+          <h2>Memory Management</h2>
+          <p>Compare FIFO and LRU page replacement.</p><span class="card-link">Open lab →</span>
+        </button>
+        <button class="module-card" data-module="bankers">
+          <span class="card-number">03</span><span class="card-icon">DL</span>
+          <h2>Deadlock Avoidance</h2>
+          <p>Find a safe sequence with Banker's algorithm.</p><span class="card-link">Open lab →</span>
+        </button>
+      </div>
+    </section>
+
+    <section id="cpu" class="module lab">
+      <div class="lab-heading"><p class="eyebrow">MODULE 01</p><h1>CPU Scheduling Lab</h1></div>
+      <div class="lab-layout">
+        <aside class="control-panel">
+          <h2>Experiment</h2>
+          <label>Algorithm
+            <select id="cpu-algorithm">
+              <option value="fcfs">FCFS</option><option value="sjf">Non-preemptive SJF</option><option value="round_robin">Round Robin</option>
+            </select>
+          </label>
+          <label id="quantum-field" class="hidden">Time quantum<input id="cpu-quantum" type="number" min="1" value="2"></label>
+          <div class="table-tools"><span>Processes</span><button class="secondary small" id="add-process">+ Add process</button></div>
+          <div class="process-fields-head" aria-hidden="true"><span>Process ID</span><span>Arrival time (AT)</span><span>Burst time (BT)</span><span></span></div>
+          <div id="process-table"></div>
+          <p class="field-hint">AT is when a process becomes ready. BT is the CPU time it needs.</p>
+          <div id="cpu-error" class="error" role="alert"></div>
+          <button class="primary" id="run-cpu">Run simulation</button>
+          <button class="text-button" id="cpu-example">Load worked example</button>
+        </aside>
+        <div class="workspace">
+          <div class="tabs" role="tablist">
+            <button class="tab active" data-tab="cpu-simulation">Simulation</button>
+            <button class="tab" data-tab="cpu-results">Results</button>
+            <button class="tab" data-tab="cpu-learn">Learn</button>
+          </div>
+          <div id="cpu-simulation" class="tab-panel active">
+            <div class="playback">
+              <button id="cpu-prev" title="Previous">←</button><button id="cpu-play" title="Play">▶ Play</button><button id="cpu-pause" title="Pause" disabled>Ⅱ Pause</button><button id="cpu-next" title="Next">→</button>
+              <label class="step-duration">Seconds per step<input id="cpu-step-duration" type="number" min="0.25" max="10" step="0.25" value="1.5" inputmode="decimal"></label>
+              <span id="cpu-step" class="step-label">No trace</span>
+            </div>
+            <p class="visual-label">Execution timeline (Gantt chart) · labels show process IDs and start–end times</p>
+            <div id="cpu-gantt" class="gantt"></div>
+            <div class="state-grid">
+              <div class="state-card"><span class="state-label">Running process (PID)</span><strong id="cpu-running">—</strong></div>
+              <div class="state-card"><span class="state-label">Simulation time (units)</span><strong id="cpu-time">0</strong></div>
+              <div class="state-card wide"><span class="state-label">Ready queue (front → back)</span><strong id="cpu-ready">—</strong></div>
+            </div>
+            <div id="cpu-explanation" class="explanation">Run a simulation to begin.</div>
+          </div>
+          <div id="cpu-results" class="tab-panel"><div id="cpu-results-content" class="empty-state">No results yet.</div></div>
+          <div id="cpu-learn" class="tab-panel learn-content">
+            <h2>CPU scheduling</h2><p>The scheduler chooses one ready process to use the CPU. The same workload can produce very different waiting times depending on that choice.</p>
+            <h3>How the algorithms decide</h3>
+            <div class="lesson-grid">
+              <article><h4>FCFS · First Come, First Served</h4><p>Runs ready processes in arrival order, to completion. It is simple and fair by arrival, but one long burst can make every short job behind it wait (the convoy effect).</p></article>
+              <article><h4>SJF · Shortest Job First</h4><p>Whenever the CPU becomes free, chooses the arrived process with the smallest burst. This lab uses non-preemptive SJF: a chosen process is never interrupted. Short jobs can benefit, but long jobs may wait.</p></article>
+              <article><h4>Round Robin (RR)</h4><p>Gives the process at the front of the ready queue up to one time quantum. An unfinished process goes to the back; this sharing improves responsiveness. A very small quantum creates many switches.</p></article>
+            </div>
+            <h3>Reading the results</h3><p><b>Completion time (CT)</b> is when a process finishes. <b>Turnaround time (TAT = CT − AT)</b> is total time from arrival to finish. <b>Waiting time (WT = TAT − BT)</b> is time not executing. <b>Response time (RT)</b> is time from arrival until its first CPU start. Here, context-switch overhead is excluded.</p>
+            <h3>Worked Round Robin example</h3><p>For P1 (AT 0, BT 5), P2 (AT 1, BT 3), P3 (AT 2, BT 1), with quantum 2, the order is P1 → P2 → P3 → P1 → P2 → P1. At a quantum boundary, arrivals at that time enter the queue before the unfinished process is re-added.</p>
+            <h3>Common mistake</h3><p>Do not call non-preemptive SJF “SRTF”: shortest-remaining-time-first can interrupt a running process, while this SJF cannot.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="memory" class="module lab">
+      <div class="lab-heading"><p class="eyebrow">MODULE 02</p><h1>Memory Management Lab</h1></div>
+      <div class="lab-layout">
+        <aside class="control-panel">
+          <h2>Experiment</h2>
+          <label>Algorithm<select id="memory-algorithm"><option value="fifo">FIFO</option><option value="lru">LRU</option></select></label>
+          <label>Page reference string<input id="memory-refs" value="1, 2, 3, 1, 4, 2" aria-describedby="memory-ref-hint"></label>
+          <p id="memory-ref-hint" class="field-hint">Enter page numbers in access order, separated by commas.</p>
+          <label>Number of memory frames<input id="memory-frames" type="number" min="1" value="3"></label>
+          <div id="memory-error" class="error" role="alert"></div>
+          <button class="primary" id="run-memory">Run simulation</button>
+          <button class="text-button" id="memory-example">Load worked example</button>
+        </aside>
+        <div class="workspace">
+          <div class="tabs"><button class="tab active" data-tab="memory-simulation">Simulation</button><button class="tab" data-tab="memory-results">Results</button><button class="tab" data-tab="memory-learn">Learn</button></div>
+          <div id="memory-simulation" class="tab-panel active">
+            <div class="playback"><button id="memory-prev">←</button><button id="memory-play">▶ Play</button><button id="memory-pause" disabled>Ⅱ Pause</button><button id="memory-next">→</button><span id="memory-step" class="step-label">No trace</span></div>
+            <div class="memory-state">
+              <div><span class="state-label">Current page reference</span><strong id="memory-page">—</strong></div>
+              <div id="memory-frames-view" class="frame-view"></div>
+              <div><span class="state-label">Access result</span><span id="memory-result" class="status">—</span></div>
+            </div>
+            <div id="memory-explanation" class="explanation">Run a simulation to begin.</div>
+          </div>
+          <div id="memory-results" class="tab-panel"><div id="memory-results-content" class="empty-state">No results yet.</div></div>
+          <div id="memory-learn" class="tab-panel learn-content">
+            <h2>Virtual memory &amp; page replacement</h2><p>A program refers to virtual-memory pages; physical memory holds only a limited number of them in frames. When the requested page is absent, the system must load it and may need to choose a resident page to remove.</p>
+            <h3>What each step means</h3><p>A <b>page hit</b> means the referenced page is already in a frame. A <b>page fault</b> means it is missing; the simulator loads it immediately and counts the fault, without modeling disk delay. If all frames are full, a replacement policy selects a victim.</p>
+            <div class="lesson-grid">
+              <article><h4>FIFO · First In, First Out</h4><p>Evicts the page that has been in memory longest. Hits do not change its position in the arrival order. FIFO is easy to implement but does not account for how recently a page was used.</p></article>
+              <article><h4>LRU · Least Recently Used</h4><p>Evicts the page whose most recent access is furthest in the past. A hit updates its recency. LRU uses recent history as a practical clue for near-future use.</p></article>
+            </div>
+            <h3>Compare the policies</h3><p>Keep the reference string and frame count the same, then run both policies. <b>Hit rate</b> = hits ÷ references; <b>fault rate</b> = faults ÷ references. Their totals may match on one example and differ on another—neither result should be assumed in advance.</p>
+            <h3>Worked example</h3><p>With references 1, 2, 3, 1, 4, 2 and three frames, FIFO loads 1, 2, 3, hits on 1, then evicts 1 for page 4; page 2 then hits. The result is four faults and two hits.</p>
+            <h3>Model boundary</h3><p>This lab represents page references and frame contents only. It does not simulate virtual addresses, TLBs, dirty pages, disk latency, or actual physical memory.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="bankers" class="module lab">
+      <div class="lab-heading"><p class="eyebrow">MODULE 03</p><h1>Deadlock Avoidance Lab</h1></div>
+      <div class="lab-layout">
+        <aside class="control-panel">
+          <h2>Experiment</h2>
+          <label>Number of processes<select id="bankers-processes"><option value="5" selected>5 processes</option><option value="3">3 processes</option><option value="4">4 processes</option></select></label>
+          <label>Number of resource types<select id="bankers-resources"><option value="3" selected>3 resource types</option><option value="2">2 resource types</option></select></label>
+          <label>Available resources (R1, R2, …)<input id="bankers-available" value="3, 3, 2"></label>
+          <label for="bankers-allocation">Allocation matrix</label>
+          <div class="matrix-editor"><div class="matrix-row-guide" id="allocation-row-guide" aria-hidden="true"></div><textarea id="bankers-allocation" rows="5" aria-label="Allocation matrix" aria-describedby="bankers-matrix-hint">0,1,0&#10;2,0,0&#10;3,0,2&#10;2,1,1&#10;0,0,2</textarea></div>
+          <p id="bankers-matrix-hint" class="field-hint">Each labeled row is one process; resource columns follow R1, R2, …</p>
+          <label for="bankers-maximum">Maximum-claim matrix</label>
+          <div class="matrix-editor"><div class="matrix-row-guide" id="maximum-row-guide" aria-hidden="true"></div><textarea id="bankers-maximum" rows="5" aria-label="Maximum-claim matrix" aria-describedby="bankers-max-hint">7,5,3&#10;3,2,2&#10;9,0,2&#10;2,2,2&#10;4,3,3</textarea></div>
+          <p id="bankers-max-hint" class="field-hint">Each entry is the maximum total units of that resource the process may need.</p>
+          <div id="bankers-error" class="error" role="alert"></div>
+          <button class="primary" id="run-bankers">Run safety check</button>
+          <button class="text-button" id="bankers-example">Load worked example</button>
+        </aside>
+        <div class="workspace">
+          <div class="tabs"><button class="tab active" data-tab="bankers-simulation">Simulation</button><button class="tab" data-tab="bankers-results">Matrices</button><button class="tab" data-tab="bankers-learn">Learn</button></div>
+          <div id="bankers-simulation" class="tab-panel active">
+            <div class="playback"><button id="bankers-prev">←</button><button id="bankers-play">▶ Play</button><button id="bankers-pause" disabled>Ⅱ Pause</button><button id="bankers-next">→</button><label class="step-duration">Seconds per step<input id="bankers-step-duration" type="number" min="0.25" max="10" step="0.25" value="1.5" inputmode="decimal"></label><span id="bankers-step" class="step-label">No trace</span></div>
+            <div class="state-grid bankers-state-grid">
+              <div class="state-card"><span class="state-label">Available Work (R1, R2, …)</span><strong id="bankers-work">—</strong></div>
+              <div class="state-card"><span class="state-label">Candidate process</span><strong id="bankers-candidate">—</strong></div>
+              <div class="state-card"><span class="state-label">Candidate Need (R1, R2, …)</span><strong id="bankers-candidate-need">—</strong></div>
+              <div class="state-card"><span class="state-label">Can finish now?</span><strong id="bankers-can-finish">—</strong></div>
+              <div class="state-card wide"><span class="state-label">Processes proven able to finish, in order</span><strong id="bankers-sequence">—</strong></div>
+            </div>
+            <div id="bankers-explanation" class="explanation">Run a safety check to begin.</div>
+          </div>
+          <div id="bankers-results" class="tab-panel"><div id="bankers-matrices" class="empty-state">No matrices yet.</div></div>
+          <div id="bankers-learn" class="tab-panel learn-content">
+            <h2>Banker’s safety algorithm</h2><p>This algorithm checks whether a resource allocation is safe: can the system find an order in which every process could finish using the resources currently available plus those released by earlier processes?</p>
+            <h3>Read the vectors and matrices</h3><p><b>Available</b> lists free units per resource type. <b>Allocation</b> records units already held by each process. <b>Maximum</b> is each process’s declared maximum claim. <b>Need = Maximum − Allocation</b> is the remaining possible claim. <b>Work</b> is the temporary available vector during the check.</p>
+            <h3>Safety-check steps</h3><ol><li>Start Work as a copy of Available; mark every process unfinished.</li><li>Find an unfinished process whose Need is no greater than Work for every resource type.</li><li>Assume it finishes, then release its Allocation back into Work.</li><li>Repeat. If every process finishes, their order is a safe sequence; if none can proceed, no safe sequence was found.</li></ol>
+            <h3>Safe does not mean deadlock-free forever</h3><p>A safe state has at least one demonstrated completion order under the supplied maximum claims. An unsafe state is <b>not necessarily already deadlocked</b>; it means this check cannot guarantee all processes can finish from the current state.</p>
+            <h3>Four conditions associated with deadlock</h3><p><b>Mutual exclusion</b> means a resource is exclusive; <b>hold and wait</b> means a process holds resources while requesting more; <b>no preemption</b> means resources are not forcibly taken away; <b>circular wait</b> means processes form a cycle of waiting. All four are necessary conditions for deadlock.</p>
+            <h3>Worked example &amp; scope</h3><p>With Available [3, 3, 2], one valid safe order for the sample matrices is P1 → P3 → P4 → P0 → P2. The simulator checks safety only; it does not process a new resource request or model a live operating system.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="glossary" class="module lab">
+      <div class="lab-heading"><p class="eyebrow">QUICK REFERENCE</p><h1>Operating systems glossary</h1><p class="section-intro">Short definitions for the terms used throughout OSimu. Open a lab’s Learn tab for fuller explanations and examples.</p></div>
+      <div class="glossary-grid">
+        <article class="glossary-card"><h2>General</h2><dl>
+          <dt>Operating system (OS)</dt><dd>System software that manages computer resources and provides services to programs.</dd>
+          <dt>Process</dt><dd>A program in execution, with its own state and resource needs.</dd>
+          <dt>Process ID (PID)</dt><dd>A unique label used to identify a process in a simulation and its results.</dd>
+          <dt>Algorithm</dt><dd>A defined set of steps used to make a decision or solve a problem.</dd>
+          <dt>Deterministic simulation</dt><dd>A model that produces the same trace and result whenever its inputs are the same.</dd>
+        </dl></article>
+        <article class="glossary-card"><h2>CPU scheduling</h2><dl>
+          <dt>CPU scheduler</dt><dd>The OS component that chooses which ready process runs next.</dd>
+          <dt>Idle interval</dt><dd>A span when no process is ready, so the simulated CPU has no work to run.</dd>
+          <dt>Arrival time (AT)</dt><dd>The time a process becomes ready to use the CPU.</dd>
+          <dt>Burst time (BT)</dt><dd>The total CPU execution time a process needs in this model.</dd>
+          <dt>Remaining burst time</dt><dd>The CPU work a process still needs before it can complete.</dd>
+          <dt>Completion time (CT)</dt><dd>The simulation time at which a process finishes.</dd>
+          <dt>Turnaround time (TAT)</dt><dd>Total time from arrival to completion: CT − AT.</dd>
+          <dt>Waiting time (WT)</dt><dd>Time spent ready but not executing; in this model, TAT − BT.</dd>
+          <dt>Response time (RT)</dt><dd>Time from arrival until the process first receives the CPU.</dd>
+          <dt>Ready queue</dt><dd>Ordered list of arrived processes waiting for CPU time.</dd>
+          <dt>Preemptive scheduling</dt><dd>May interrupt a running process and give the CPU to another.</dd>
+          <dt>Non-preemptive scheduling</dt><dd>Lets a selected process keep the CPU until its burst completes.</dd>
+          <dt>Time quantum</dt><dd>The maximum CPU slice a process receives per Round Robin turn.</dd>
+          <dt>Context switch</dt><dd>Changing the CPU from one process to another; OSimu excludes its overhead.</dd>
+          <dt>Gantt chart</dt><dd>Timeline showing which process (or idle CPU) occupies each time interval.</dd>
+          <dt>FCFS</dt><dd>First Come, First Served: run ready processes in arrival order.</dd>
+          <dt>SJF</dt><dd>Shortest Job First: choose the ready process with the smallest burst; OSimu’s version is non-preemptive.</dd>
+          <dt>Round Robin (RR)</dt><dd>Give each ready process a bounded turn, then requeue unfinished work.</dd>
+          <dt>Priority</dt><dd>A process attribute that can influence scheduling; it is reserved for a possible future OSimu extension.</dd>
+        </dl></article>
+        <article class="glossary-card"><h2>Memory management</h2><dl>
+          <dt>Virtual memory</dt><dd>An abstraction that lets programs use virtual addresses mapped to physical memory.</dd>
+          <dt>Page</dt><dd>A fixed-size block of a process’s virtual address space.</dd>
+          <dt>Frame</dt><dd>A fixed-size slot in physical memory that can hold one page.</dd>
+          <dt>Backing store</dt><dd>Secondary storage that can hold pages not currently in physical memory; its delay is not modeled here.</dd>
+          <dt>Translation lookaside buffer (TLB)</dt><dd>A cache of recent virtual-to-physical address translations, outside this simulator’s scope.</dd>
+          <dt>Page reference</dt><dd>An access to a page; a sequence of references is the simulator’s input workload.</dd>
+          <dt>Page hit</dt><dd>The requested page is already resident in a memory frame.</dd>
+          <dt>Page fault</dt><dd>The requested page is absent and must be loaded into a frame.</dd>
+          <dt>Page replacement</dt><dd>Choosing a resident page to evict when a fault occurs and all frames are occupied.</dd>
+          <dt>FIFO</dt><dd>First In, First Out: evict the resident page loaded earliest.</dd>
+          <dt>LRU</dt><dd>Least Recently Used: evict the resident page accessed least recently.</dd>
+          <dt>Hit rate / fault rate</dt><dd>The percentage of references that hit / fault, respectively.</dd>
+        </dl></article>
+        <article class="glossary-card"><h2>Deadlocks &amp; Banker’s algorithm</h2><dl>
+          <dt>Resource</dt><dd>A reusable system item, such as a unit of a device or another limited resource.</dd>
+          <dt>Resource type</dt><dd>A category of interchangeable resource units tracked as one vector column.</dd>
+          <dt>Deadlock</dt><dd>A state where processes wait indefinitely for resources held by one another.</dd>
+          <dt>Allocation</dt><dd>The number of resource units currently held by each process.</dd>
+          <dt>Maximum claim</dt><dd>The greatest number of each resource type a process says it may need.</dd>
+          <dt>Need</dt><dd>The remaining possible request: Maximum − Allocation.</dd>
+          <dt>Available</dt><dd>Resource units not currently allocated and free to be used.</dd>
+          <dt>Work</dt><dd>A temporary copy of available units that grows as simulated processes finish.</dd>
+          <dt>Safe state</dt><dd>A state with at least one order in which every process can finish.</dd>
+          <dt>Unsafe state</dt><dd>A state where this safety check cannot prove a completion order; it is not automatically deadlocked.</dd>
+          <dt>Safe sequence</dt><dd>An order of processes that can each finish and release their allocated resources.</dd>
+          <dt>Mutual exclusion</dt><dd>A resource can be held by only one process at a time.</dd>
+          <dt>Hold and wait</dt><dd>A process holds resources while waiting to acquire additional ones.</dd>
+          <dt>No preemption</dt><dd>Resources cannot be forcibly taken from a process holding them.</dd>
+          <dt>Circular wait</dt><dd>A cycle exists in which each process waits for a resource held by the next.</dd>
+        </dl></article>
+      </div>
+    </section>
+
+    <section id="about" class="module lab">
+      <article class="about-page">
+        <nav class="about-breadcrumb" aria-label="Breadcrumb">
+          <ol>
+            <li><button type="button" data-module="home">Home</button></li>
+            <li aria-current="page">About</li>
+          </ol>
+        </nav>
+        <header class="about-heading">
+          <p class="eyebrow">THE PROJECT</p>
+          <h1>About O<span>Simu</span></h1>
+        </header>
+        <hr>
+        <div class="about-copy">
+          <p class="about-lead">OSimu is an interactive learning lab for the core ideas behind operating systems.</p>
+          <p>It makes algorithms easier to understand by turning each decision into a visible step: follow processes through a scheduler, watch pages move through memory frames, or trace how a system can safely release resources.</p>
+          <p>The aim is to help learners connect the rules they study with the outcomes those rules produce. Change an input, replay the trace, and compare how the system state changes.</p>
+
+          <div class="about-details">
+            <p><strong>What you can explore</strong><br>CPU scheduling with FCFS, non-preemptive SJF, and Round Robin; FIFO and LRU page replacement; and the safety check from Banker’s algorithm.</p>
+            <p><strong>How it works</strong><br>Pure Python implementations compute deterministic results and step-by-step traces. The browser presents those traces with timelines, memory frames, resource matrices, explanations, and playback controls.</p>
+            <p><strong>Built to teach</strong><br>The interface uses worked examples and plain-language explanations to encourage experimentation, not just answer-checking. It is built with Python, Flask, HTML, CSS, and JavaScript.</p>
+          </div>
+
+          <p class="about-boundary">OSimu is an educational simulator, not an operating-system controller. It does not inspect or manage the computer’s real processes, memory, or resources.</p>
+        </div>
+        <footer class="about-footer"><span>OSimu</span><span>Learn the rules. Follow every step.</span></footer>
+      </article>
+    </section>
+  </main>
+
+  <div id="toast-container" class="toast-container" aria-live="polite" aria-atomic="false"></div>
+  <script src="{{ url_for('static', filename='js/app.js') }}" defer></script>
+  <script src="{{ url_for('static', filename='js/cpu.js') }}" defer></script>
+  <script src="{{ url_for('static', filename='js/memory.js') }}" defer></script>
+  <script src="{{ url_for('static', filename='js/bankers.js') }}" defer></script>
+</body>
+</html>
